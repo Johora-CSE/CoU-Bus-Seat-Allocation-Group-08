@@ -1,18 +1,18 @@
 # CoU Bus — Group 8 Notification & Alert System
-React, Node.js 24, PostgreSQL, JWT, optional Firebase Cloud Messaging. Scope: only Group 8 from SRS section 4.8. The five dedicated screens provide simulated booking/trip/waitlist source events, not the other groups' full systems.
+React, Node.js 24, XAMPP MariaDB, JWT, optional Firebase Cloud Messaging. Scope: only Group 8 from SRS section 4.8. The five dedicated screens provide simulated booking/trip/waitlist source events, not the other groups' full systems.
 
 ## Windows setup in VS Code
-1. Install PostgreSQL (including pgAdmin) from https://www.postgresql.org/download/windows/. Remember your postgres password. Default port 5432.
-2. Open pgAdmin, connect to your local server, right-click Databases > Create > Database. Name it group8_notifications and save. Alternatively use server/create-database.sql in Query Tool connected to postgres.
-3. Extract group8-postgresql.zip to a new folder and open group8-postgresql in VS Code. Stop any previous project terminals with Ctrl+C.
+1. Install XAMPP and start **MySQL** from the XAMPP Control Panel. XAMPP MariaDB uses port 3306 by default.
+2. Open http://localhost/phpmyadmin and create a database named `group8_notifications` with `utf8mb4_unicode_ci` collation. Alternatively execute `server/create-database.sql` in phpMyAdmin's SQL tab. The default XAMPP account is `root` with no password.
+3. Open the project folder in VS Code. Stop any previous project terminals with Ctrl+C.
 4. Run node -v (24+) and npm install in the VS Code terminal.
 5. Run Copy-Item .env.example .env in PowerShell.
-6. Open .env and replace YOUR_POSTGRES_PASSWORD with your password. If it contains # or spaces, wrap the value in double quotes. Do not commit .env.
+6. If your MariaDB root account has a password, set `DB_PASSWORD` in `.env`. Do not commit `.env`.
 7. Run npm run server, keep this terminal open. Tables and sample notifications are created automatically.
 8. Open a second terminal and run npm run dev.
 9. Open http://localhost:5173. The API is http://localhost:8080.
-10. In pgAdmin refresh the database > Schemas > public > Tables. Right-click a table > View/Edit Data > All Rows.
-No XAMPP, MySQL, Java, or Firebase credentials are needed for the in-app demo.
+10. In phpMyAdmin, open `group8_notifications` to view the tables. The backend creates tables automatically on startup.
+No PostgreSQL, Java, or Firebase credentials are needed for the in-app demo.
 
 ## SRS traceability
 | Requirement | Implementation | Demonstration |
@@ -32,7 +32,7 @@ src/Demo.jsx: group workflow demo, live offer countdown, delivery log
 src/api.js: notification types, HTTP adapter
 src/style.css: responsive design
 server/server.mjs: main server, JWT authentication, history/preferences APIs, send()
-server/database.mjs: PostgreSQL connection and parameter binding
+server/database.mjs: MariaDB connection and parameter binding
 server/schema.sql: notification, notification_preference, notification_log, device_token, booking, offer, event_key
 server/workflows.mjs: event templates, reminder/expiry jobs, sample delivery retry
 server/push.mjs: actual FCM provider integration, pending/failed push retry and invalid-token cleanup
@@ -56,7 +56,7 @@ Trusted internal Node calls use async send({userId,type,title,message,referenceI
 The preferences PUT also accepts an optional `reminderMinutesBefore` field. The alert switches and timing save together. Trip reminders and general updates can be disabled independently. Critical alerts stay enabled, and changes apply to future notifications.
 
 ## Testing
-npm test runs logic unit tests. JavaScript syntax checks and logic tests passed in the artifact environment. No live PostgreSQL server or pg/Firebase dependencies available there, so the live PostgreSQL connection, migration, React build and FCM device delivery require local verification.
+npm test runs logic unit tests. Firebase and SMTP delivery require their optional credentials.
 Try each SRS row above. Check counts and read flags in notification, locked preferences via PUT, delivery logs, user isolation, reminder duplication and offer expiry. Stop both servers with Ctrl+C. To restart, rerun commands; database is persistent.
 
 ## Version 2: all five modules
@@ -105,4 +105,4 @@ Use BOOKING_CANCELLED (route, seat, reassigned boolean), TRIP_REMINDER (route, s
 Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD and SMTP_FROM in .env using your development mail provider. A trusted integration caller can supply an optional verified email field in an event; the server stores it in notification_contact. When no push log is queued, email is queued for that recipient. The scheduler sends using Nodemailer with TLS and retries failed messages up to three attempts. No real emails are sent until configuration and a verified contact exist. Simulated failure is separately labeled and never sent to SMTP. Use a development inbox for testing.
 
 ### Verification
-14 logic tests pass with Node 24. Live PostgreSQL, browser build, Firebase and SMTP were not verified in the delivery environment because package dependencies and service credentials were unavailable. Run npm install, npm test, npm run build locally. Use pgAdmin to inspect public.notification, notification_preference, notification_log, booking, offer, device_token, and notification_contact.
+Use phpMyAdmin to inspect notification, notification_preference, notification_log, booking, offer, device_token, and notification_contact.

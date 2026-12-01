@@ -20,15 +20,15 @@ const env=import.meta.env || {};
 export const demo=env.VITE_DEMO_MODE==='true';
 const localLogin=env.VITE_LOCAL_LOGIN!=='false';
 const base=(env.VITE_API_BASE_URL||'http://localhost:8080').replace(/\/$/,'');
-const key='cou-member4-demo-v1';
+const key='cou-member4-demo-v2';
 function initial(){return {items:categories.map(([type,label,critical],i)=>({notificationId:i+1,title:label,message:['Your seat B4 on the campus bus is confirmed.','Your booking for the 5 PM trip has been cancelled.','Your bus leaves in 60 minutes. Please arrive at the main gate.','The evening campus trip has been cancelled.','The 8 AM trip will now depart at 8:30 AM.','A seat is available. Check your offer for the acceptance deadline.','Your waitlist offer has expired.','The campus bus timetable has been updated.'][i],notificationType:type,isCritical:critical,isRead:i>2,createdAt:new Date(Date.now()-i*3600000).toISOString(),deliveryStatus:'SENT'})),preferences:defaults(),reminderMinutesBefore:60};}
 function read(){return JSON.parse(localStorage.getItem(key)||'null')||initial();}
 function save(s){localStorage.setItem(key,JSON.stringify(s));}
 export async function request(path, method='GET', body){
- let token=sessionStorage.getItem('group8PostgresAccessToken');
- if(localLogin&&!token){const login=await fetch(base+'/api/demo/login',{method:'POST'});if(!login.ok)throw Error('Demo login failed');token=(await login.json()).accessToken;sessionStorage.setItem('group8PostgresAccessToken',token);}
+ let token=sessionStorage.getItem('group8MariaDbAccessToken');
+ if(localLogin&&!token){const login=await fetch(base+'/api/demo/login',{method:'POST'});if(!login.ok)throw Error('Demo login failed');token=(await login.json()).accessToken;sessionStorage.setItem('group8MariaDbAccessToken',token);}
  const res=await fetch(base+(path.startsWith('/api/')?path:'/api/notifications'+path),{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
- if(res.status===401&&localLogin&&token){sessionStorage.removeItem('group8PostgresAccessToken');throw Error('Demo session expired. Refresh the page.');}
+ if(res.status===401&&localLogin&&token){sessionStorage.removeItem('group8MariaDbAccessToken');throw Error('Demo session expired. Refresh the page.');}
  if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Request failed ('+res.status+')');}
  return res.status===204?null:res.json();
 }
@@ -41,3 +41,6 @@ export const api={
  async updatePreferences(p){if(!demo)return request('/preferences','PUT',{categories:p.map(({category,enabled})=>({category,enabled}))});validatePreferences(p);const s=read();s.preferences=defaults().map(d=>({...d,enabled:p.find(x=>x.category===d.category)?.enabled??d.enabled}));save(s);},
  async reminder(minutes){if(!demo)return request('/preferences/reminder-time','PUT',{reminderMinutesBefore:minutes});const s=read();s.reminderMinutesBefore=minutes;save(s);}
 };
+
+export function validateReminderTime(minutes){if(![15,30,60,120].includes(minutes))throw Error('Invalid reminder time');}
+

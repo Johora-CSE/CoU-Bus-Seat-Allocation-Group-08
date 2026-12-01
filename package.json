@@ -1,5 +1,5 @@
 {
-  "name": "group8-postgresql",
+  "name": "group8-xampp-mariadb",
   "version": "2.0.0",
   "private": true,
   "type": "module",
@@ -10,11 +10,11 @@
     "server": "node --env-file-if-exists=.env server/server.mjs"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "pg": "^8.13.3",
     "firebase-admin": "^13.0.0",
-    "nodemailer": "^7.0.0"
+    "mysql2": "^3.26.0",
+    "nodemailer": "^7.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "vite": "^6.1.0"
