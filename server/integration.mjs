@@ -8,7 +8,7 @@ export function buildEvent(input){
  let title,message;
  switch(type){
  case 'BOOKING_CONFIRMED':title='Booking confirmed';message=`Seat ${field('seat')} on ${field('route')} confirmed. Departure: ${time('departure')}. Boarding: ${field('boarding',true)||'Check booking details'}.`;break;
- case 'BOOKING_CANCELLED':title='Booking cancelled';message=`Seat ${field('seat')} on ${field('route')} cancelled. ${data.reassigned===true?'Your seat has been reassigned to a waitlisted rider.':'Your seat is now available for others.'}`;break;
+ case 'BOOKING_CANCELLED':if(typeof data.reassigned!=='boolean')throw Error('Invalid reassigned');title='Booking cancelled';message=`Seat ${field('seat')} on ${field('route')} cancelled. ${data.reassigned?'Your seat has been reassigned to a waitlisted rider.':'Your seat is now available for others.'}`;break;
  case 'TRIP_REMINDER':title='Upcoming trip';message=`${field('route')} departs at ${time('departure')}. Seat ${field('seat')}. Boarding: ${field('boarding',true)||'Check booking details'}.`;break;
  case 'TRIP_CANCELLED':title='Trip cancelled';message=`${field('route')} departing ${time('departure')} has been cancelled.`;break;
  case 'TRIP_RESCHEDULED':title='Trip rescheduled';message=`${field('route')}: departure changed from ${time('oldDeparture')} to ${time('departure')}.`;break;
