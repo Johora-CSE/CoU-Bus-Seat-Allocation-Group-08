@@ -9,7 +9,7 @@ const email=await createEmail(db);
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {categories,defaults,validatePreferences,validateReminderTime} from '../src/api.js';
 
-const initialize=async id=>{for(const [category] of categories)(await db.prepare('INSERT INTO notification_preference(user_id,category) VALUES (?,?) ON CONFLICT(user_id,category) DO NOTHING').run(id,category))};
+const initialize=async id=>{for(const [category] of categories)(await db.prepare('INSERT INTO notification_preference(user_id,category) VALUES (?,?) ON DUPLICATE KEY UPDATE category=VALUES(category)').run(id,category))};
 const locked=type=>categories.find(c=>c[0]===type)?.[2]===true;
 export async function isAllowed(userId,type){
  if(!categories.some(([category])=>category===type))throw Error('Unknown type');
@@ -54,7 +54,7 @@ const server=http.createServer((req,res)=>{serial(async()=>{try{
  return reply(res,200,await transaction(async()=>{
  const key='external:'+event.eventId+':'+event.userId;
  if((await db.prepare('SELECT 1 FROM event_key WHERE event_id=?').get(key)))return {status:'DUPLICATE'};
- if(input.email!==undefined){if(typeof input.email!=='string'||input.email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))throw Error('Invalid email');await db.prepare('INSERT INTO notification_contact(user_id,email) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET email=EXCLUDED.email').run(event.userId,input.email)}
+ if(input.email!==undefined){if(typeof input.email!=='string'||input.email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))throw Error('Invalid email');await db.prepare('INSERT INTO notification_contact(user_id,email) VALUES(?,?) ON DUPLICATE KEY UPDATE email=VALUES(email)').run(event.userId,input.email)}
  const result=await send(event);await db.prepare('INSERT INTO event_key VALUES (?)').run(key);return result;
  }));
  }
@@ -63,7 +63,7 @@ const server=http.createServer((req,res)=>{serial(async()=>{try{
  if(demo&&path==='/api/demo/state'&&method==='GET')return reply(res,200,await workflow.state(id));
  if(demo&&path==='/api/demo/action'&&method==='POST'){const input=await body(req);try{return reply(res,200,await transaction(()=>workflow.action(id,input.action,input.bookingId,validateDemo(input))))}catch(e){return reply(res,400,{error:e.message})}}
  if(demo&&path==='/api/demo/offer'&&method==='POST'){const input=await body(req);try{return reply(res,200,await transaction(()=>workflow.decide(id,input.offerId,input.decision)))}catch(e){return reply(res,400,{error:e.message})}}
- if(path==='/api/devices/register'&&method==='POST'){const {token,platform}=await body(req);if(typeof token!=='string'||!token||token.length>1024||!/^[\x21-\x7e]+$/.test(token)||!['WEB','ANDROID','IOS'].includes(platform))return reply(res,400,{error:'Invalid device'});(await db.prepare('INSERT INTO device_token(user_id,fcm_token,platform,updated_at) VALUES(?,?,?,?) ON CONFLICT(fcm_token) DO UPDATE SET user_id=EXCLUDED.user_id,platform=EXCLUDED.platform,updated_at=EXCLUDED.updated_at').run(id,token,platform,new Date().toISOString()));return reply(res,204)}
+ if(path==='/api/devices/register'&&method==='POST'){const {token,platform}=await body(req);if(typeof token!=='string'||!token||token.length>1024||!/^[\x21-\x7e]+$/.test(token)||!['WEB','ANDROID','IOS'].includes(platform))return reply(res,400,{error:'Invalid device'});(await db.prepare('INSERT INTO device_token(user_id,fcm_token,platform,updated_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),platform=VALUES(platform),updated_at=VALUES(updated_at)').run(id,token,platform,new Date().toISOString()));return reply(res,204)}
  const prefix='/api/notifications';
  if(path===prefix&&method==='GET'){
  const page=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('size')||5),type=url.searchParams.get('type');
