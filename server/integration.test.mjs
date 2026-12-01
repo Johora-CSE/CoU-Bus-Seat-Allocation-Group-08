@@ -24,3 +24,24 @@ test('booking cancellation requires an explicit reassignment result',()=>{
  assert.throws(()=>buildEvent({...base,type:'BOOKING_CANCELLED',data:{...base.data,reassigned:'yes'}}),/reassigned/);
 });
 test('reject invalid event',()=>assert.throws(()=>buildEvent({...base,userId:0,type:'GENERAL_UPDATE'})));
+
+test('trip reminder includes rider trip details',()=>{
+ const event=buildEvent({...base,type:'TRIP_REMINDER',data:{...base.data,boarding:'Main gate'}});
+ assert.equal(event.title,'Upcoming trip');
+ assert.match(event.message,/Campus/);
+ assert.match(event.message,/B4/);
+ assert.match(event.message,/Main gate/);
+});
+
+test('trip cancellation includes route and departure',()=>{
+ const event=buildEvent({...base,type:'TRIP_CANCELLED'});
+ assert.equal(event.title,'Trip cancelled');
+ assert.match(event.message,/Campus/);
+ assert.match(event.message,/cancelled/);
+});
+
+test('trip rescheduling includes old and new departure',()=>{
+ const event=buildEvent({...base,type:'TRIP_RESCHEDULED'});
+ assert.equal(event.title,'Trip rescheduled');
+ assert.match(event.message,/departure changed from/);
+});

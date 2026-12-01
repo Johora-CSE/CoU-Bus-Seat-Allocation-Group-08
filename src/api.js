@@ -14,19 +14,7 @@ export function filterPage(items,{page=0,size=5,unreadOnly=false,type=''}) {
  return {content:all.slice(page*size,(page+1)*size),totalPages:Math.ceil(all.length/size),totalElements:all.length};
 }
 export function validatePreferences(updates) {
- if(!Array.isArray(updates))throw Error('Categories required');
- const seen=new Set();
- for(const update of updates){
-  const category=categories.find(([key])=>key===update?.category);
-  if(!category||typeof update.enabled!=='boolean'||(category[2]&&!update.enabled)||seen.has(update.category)){
-   throw Error('Invalid, duplicate, or locked category');
-  }
-  seen.add(update.category);
- }
-}
-export const reminderTimes=[15,30,60,120];
-export function validateReminderTime(minutes){
- if(!reminderTimes.includes(minutes))throw Error('Invalid reminder time');
+ for(const p of updates){const c=categories.find(([key])=>key===p.category);if(!c||typeof p.enabled!=='boolean'||(c[2]&&!p.enabled)) throw Error('Invalid or locked category');}
 }
 const env=import.meta.env || {};
 export const demo=env.VITE_DEMO_MODE==='true';
@@ -37,10 +25,10 @@ function initial(){return {items:categories.map(([type,label,critical],i)=>({not
 function read(){return JSON.parse(localStorage.getItem(key)||'null')||initial();}
 function save(s){localStorage.setItem(key,JSON.stringify(s));}
 export async function request(path, method='GET', body){
- let token=sessionStorage.getItem('group8AccessToken');
- if(localLogin&&!token){const login=await fetch(base+'/api/demo/login',{method:'POST'});if(!login.ok)throw Error('Demo login failed');token=(await login.json()).accessToken;sessionStorage.setItem('group8AccessToken',token);}
+ let token=sessionStorage.getItem('group8PostgresAccessToken');
+ if(localLogin&&!token){const login=await fetch(base+'/api/demo/login',{method:'POST'});if(!login.ok)throw Error('Demo login failed');token=(await login.json()).accessToken;sessionStorage.setItem('group8PostgresAccessToken',token);}
  const res=await fetch(base+(path.startsWith('/api/')?path:'/api/notifications'+path),{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
- if(res.status===401&&localLogin&&token){sessionStorage.removeItem('group8AccessToken');throw Error('Demo session expired. Refresh the page.');}
+ if(res.status===401&&localLogin&&token){sessionStorage.removeItem('group8PostgresAccessToken');throw Error('Demo session expired. Refresh the page.');}
  if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Request failed ('+res.status+')');}
  return res.status===204?null:res.json();
 }
@@ -50,28 +38,6 @@ export const api={
  async markRead(id){if(!demo)return request('/'+id+'/read','PATCH');const s=read();s.items=s.items.map(n=>n.notificationId===id?{...n,isRead:true}:n);save(s);},
  async count(){return demo?{count:read().items.filter(n=>!n.isRead).length}:request('/unread-count');},
  async preferences(){return demo?{categories:read().preferences,reminderMinutesBefore:read().reminderMinutesBefore}:request('/preferences');},
- async updatePreferences(updates,reminderMinutesBefore){
-  validatePreferences(updates);
-  if(reminderMinutesBefore!==undefined)validateReminderTime(reminderMinutesBefore);
-  if(!demo){
-   const categories=updates.map(({category,enabled})=>({category,enabled}));
-   return request('/preferences','PUT',{categories,reminderMinutesBefore});
-  }
-  const state=read();
-  state.preferences=defaults().map(preference=>{
-   const enabled=updates.find(p=>p.category===preference.category)?.enabled
-    ??state.preferences.find(p=>p.category===preference.category)?.enabled
-    ??preference.enabled;
-   return {...preference,enabled:preference.locked||enabled};
-  });
-  if(reminderMinutesBefore!==undefined)state.reminderMinutesBefore=reminderMinutesBefore;
-  save(state);
- },
- async email(){return request('/email');},
- async updateEmail(email){return request('/email','PUT',{email});},
- async reminder(minutes){
-  validateReminderTime(minutes);
-  if(!demo)return request('/preferences/reminder-time','PUT',{reminderMinutesBefore:minutes});
-  return api.updatePreferences([],minutes);
- }
+ async updatePreferences(p){if(!demo)return request('/preferences','PUT',{categories:p.map(({category,enabled})=>({category,enabled}))});validatePreferences(p);const s=read();s.preferences=defaults().map(d=>({...d,enabled:p.find(x=>x.category===d.category)?.enabled??d.enabled}));save(s);},
+ async reminder(minutes){if(!demo)return request('/preferences/reminder-time','PUT',{reminderMinutesBefore:minutes});const s=read();s.reminderMinutesBefore=minutes;save(s);}
 };
