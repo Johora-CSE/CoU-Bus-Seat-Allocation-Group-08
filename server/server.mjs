@@ -7,14 +7,21 @@ import {buildEvent} from './integration.mjs';
 const push=await createPush(db);
 const email=await createEmail(db);
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
-import {categories,defaults,validatePreferences} from '../src/api.js';
+import {categories,defaults,validatePreferences,validateReminderTime} from '../src/api.js';
 
 const initialize=async id=>{for(const [category] of categories)(await db.prepare('INSERT INTO notification_preference(user_id,category) VALUES (?,?) ON DUPLICATE KEY UPDATE category=VALUES(category)').run(id,category))};
 const locked=type=>categories.find(c=>c[0]===type)?.[2]===true;
-export async function isAllowed(userId,type){if(!categories.some(c=>c[0]===type))throw Error('Unknown type');await initialize(userId);return locked(type)||Boolean((await db.prepare('SELECT is_enabled FROM notification_preference WHERE user_id=? AND category=?').get(userId,type)).is_enabled)}
+export async function isAllowed(userId,type){
+ if(!categories.some(([category])=>category===type))throw Error('Unknown type');
+ if(locked(type))return true;
+ const preference=await db.prepare('SELECT is_enabled FROM notification_preference WHERE user_id=? AND category=?').get(userId,type);
+ return preference===undefined||Boolean(preference.is_enabled);
+}
 export async function send({userId,type,title,message,referenceId=null,data={}}){if(!await isAllowed(userId,type))return {status:'SKIPPED'};const result=(await db.prepare('INSERT INTO notification(user_id,title,message,notification_type,reference_id,is_critical,created_at,data) VALUES(?,?,?,?,?,?,?,?)').run(userId,title,message,type,referenceId,Number(locked(type)),new Date().toISOString(),JSON.stringify(data)));const notificationId=Number(result.lastInsertRowid);(await db.prepare("INSERT INTO notification_log(notification_id,channel,status,attempt_count,last_attempt_at) VALUES(?,'IN_APP','SENT',1,?)").run(notificationId,new Date().toISOString()));await push.enqueue(userId,notificationId);await email.enqueue(userId,notificationId);return {status:'SENT',notificationId}}
 const workflow=workflows(db,send);
 async function transaction(task){await db.exec('BEGIN');try{const result=await task();await db.exec('COMMIT');return result}catch(e){await db.exec('ROLLBACK');throw e}}
+const updateCategory=db.prepare('UPDATE notification_preference SET is_enabled=? WHERE user_id=? AND category=?');
+const updateReminder=db.prepare("UPDATE notification_preference SET reminder_minutes_before=? WHERE user_id=? AND category='TRIP_REMINDER'");
 const demo=process.env.DEMO_MODE!=='false';
 const secret=process.env.JWT_SECRET||(demo?randomBytes(32).toString('hex'):null);
 if(!secret||(!demo&&secret.length<32))throw Error('Set a shared JWT_SECRET of at least 32 characters');
@@ -82,9 +89,25 @@ const server=http.createServer((req,res)=>{serial(async()=>{try{
  if(path===prefix+'/unread-count'&&method==='GET')return reply(res,200,(await db.prepare('SELECT count(*) AS count FROM notification WHERE user_id=? AND is_read=0').get(id)));
  if(path===prefix+'/preferences'){
  if(method==='GET'){const rows=(await db.prepare('SELECT * FROM notification_preference WHERE user_id=?').all(id));return reply(res,200,{categories:defaults().map(p=>({...p,enabled:p.locked||Boolean(rows.find(r=>r.category===p.category).is_enabled)})),reminderMinutesBefore:rows.find(r=>r.category==='TRIP_REMINDER').reminder_minutes_before})}
- if(method==='PUT'){const input=await body(req);if(!Array.isArray(input.categories))return reply(res,400,{error:'Categories required'});validatePreferences(input.categories);await db.exec('START TRANSACTION');try{for(const p of input.categories)(await db.prepare('UPDATE notification_preference SET is_enabled=? WHERE user_id=? AND category=?').run(Number(p.enabled),id,p.category));await db.exec('COMMIT')}catch(e){await db.exec('ROLLBACK');throw e}return reply(res,204)}
+ if(method==='PUT'){
+  const {categories:updates,reminderMinutesBefore}=await body(req);
+  try{
+   validatePreferences(updates);
+   if(reminderMinutesBefore!==undefined)validateReminderTime(reminderMinutesBefore);
+  }catch(e){return reply(res,400,{error:e.message})}
+  await transaction(async()=>{
+   for(const {category,enabled} of updates)await updateCategory.run(Number(enabled),id,category);
+   if(reminderMinutesBefore!==undefined)await updateReminder.run(reminderMinutesBefore,id);
+  });
+  return reply(res,204);
  }
- if(path===prefix+'/preferences/reminder-time'&&method==='PUT'){const {reminderMinutesBefore:m}=await body(req);if(![15,30,60,120].includes(m))return reply(res,400,{error:'Invalid reminder time'});(await db.prepare("UPDATE notification_preference SET reminder_minutes_before=? WHERE user_id=? AND category='TRIP_REMINDER'").run(m,id));return reply(res,204)}
+ }
+ if(path===prefix+'/preferences/reminder-time'&&method==='PUT'){
+  const {reminderMinutesBefore}=await body(req);
+  try{validateReminderTime(reminderMinutesBefore)}catch(e){return reply(res,400,{error:e.message})}
+  await updateReminder.run(reminderMinutesBefore,id);
+  return reply(res,204);
+ }
  const match=path.match(/^\/api\/notifications\/(\d+)(\/read)?$/);
  if(match){const nid=Number(match[1]);if(!Number.isSafeInteger(nid))return reply(res,404);const n=(await db.prepare('SELECT * FROM notification WHERE notification_id=? AND user_id=?').get(nid,id));if(!n)return reply(res,404,{error:'Notification not found'});if(!match[2]&&method==='GET')return reply(res,200,dto(n));if(match[2]&&method==='PATCH'){(await db.prepare('UPDATE notification SET is_read=1 WHERE notification_id=? AND user_id=?').run(nid,id));return reply(res,204)}}
  return reply(res,404,{error:'Not found'});

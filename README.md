@@ -52,6 +52,8 @@ POST /api/devices/register {"token":"<token>","platform":"ANDROID"}
 Local demo: GET /api/demo/state, POST /api/demo/action {"action":"book"}, POST /api/demo/offer {"offerId":1,"decision":"ACCEPTED"}.
 Trusted internal Node calls use async send({userId,type,title,message,referenceId}) and isAllowed(userId,type). Integrate with committed booking, trip and waitlist events from other groups; no unrestricted public send endpoint. Actual other-group event hookup, user foreign keys, real trip IDs and seat allocation are not part of the demo. Demo trip matching uses route and departure; reassignment is simulated. Use proper event IDs, transaction boundaries/outbox and real auth/role checks in shared production deployment. The backend runs loopback only, local demo login has no password and must be disabled before deploying. Set DEMO_MODE=false and VITE_LOCAL_LOGIN=false; adapt JWT validation to team identity provider, including issuer/audience and keys. Never expose local demo or service credentials publicly.
 
+The preferences PUT also accepts an optional `reminderMinutesBefore` field. The alert switches and timing save together. Trip reminders and general updates can be disabled independently. Critical alerts stay enabled, and changes apply to future notifications.
+
 ## Testing
 npm test runs logic unit tests. A running XAMPP MySQL service is required to verify the database connection and API locally; Firebase and SMTP also require their own optional credentials.
 Try each SRS row above. Check counts and read flags in notification, locked preferences via PUT, delivery logs, user isolation, reminder duplication and offer expiry. Stop both servers with Ctrl+C. To restart, rerun commands; database is persistent.
