@@ -2,7 +2,7 @@ import http from 'node:http';
 import {workflows} from './workflows.mjs';
 import {db,serial} from './database.mjs';
 import {createPush} from './push.mjs';
-import {createEmail} from './email.mjs';
+import {createEmail,normalizeContactEmail} from './email.mjs';
 import {buildEvent} from './integration.mjs';
 const push=await createPush(db);
 const email=await createEmail(db);
@@ -47,7 +47,7 @@ const server=http.createServer((req,res)=>{serial(async()=>{try{
  return reply(res,200,await transaction(async()=>{
  const key='external:'+event.eventId+':'+event.userId;
  if((await db.prepare('SELECT 1 FROM event_key WHERE event_id=?').get(key)))return {status:'DUPLICATE'};
- if(input.email!==undefined){if(typeof input.email!=='string'||input.email.length>254||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email))throw Error('Invalid email');await db.prepare('INSERT INTO notification_contact(user_id,email) VALUES(?,?) ON DUPLICATE KEY UPDATE email=VALUES(email)').run(event.userId,input.email)}
+ if(input.email!==undefined){const address=normalizeContactEmail(input.email);if(!address)throw Error('Invalid email');await db.prepare('INSERT INTO notification_contact(user_id,email) VALUES(?,?) ON DUPLICATE KEY UPDATE email=VALUES(email)').run(event.userId,address)}
  const result=await send(event);await db.prepare('INSERT INTO event_key VALUES (?)').run(key);return result;
  }));
  }
@@ -58,6 +58,19 @@ const server=http.createServer((req,res)=>{serial(async()=>{try{
  if(demo&&path==='/api/demo/offer'&&method==='POST'){const input=await body(req);try{return reply(res,200,await transaction(()=>workflow.decide(id,input.offerId,input.decision)))}catch(e){return reply(res,400,{error:e.message})}}
  if(path==='/api/devices/register'&&method==='POST'){const {token,platform}=await body(req);if(typeof token!=='string'||!token||token.length>1024||!/^[\x21-\x7e]+$/.test(token)||!['WEB','ANDROID','IOS'].includes(platform))return reply(res,400,{error:'Invalid device'});(await db.prepare('INSERT INTO device_token(user_id,fcm_token,platform,updated_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),platform=VALUES(platform),updated_at=VALUES(updated_at)').run(id,token,platform,new Date().toISOString()));return reply(res,204)}
  const prefix='/api/notifications';
+ if(path===prefix+'/email'&&method==='GET'){
+ const contact=await db.prepare('SELECT email FROM notification_contact WHERE user_id=?').get(id);
+ return reply(res,200,{email:contact?.email??'',configured:email.configured});
+ }
+ if(path===prefix+'/email'&&method==='PUT'){
+ try{
+  const input=await body(req);
+  const address=normalizeContactEmail(input.email);
+  if(address)await db.prepare('INSERT INTO notification_contact(user_id,email) VALUES(?,?) ON DUPLICATE KEY UPDATE email=VALUES(email)').run(id,address);
+  else await db.prepare('DELETE FROM notification_contact WHERE user_id=?').run(id);
+  return reply(res,200,{email:address??'',configured:email.configured});
+ }catch(e){return reply(res,400,{error:e.message})}
+ }
  if(path===prefix&&method==='GET'){
  const page=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('size')||5),type=url.searchParams.get('type');
  if(!Number.isSafeInteger(page)||page<0||!Number.isInteger(size)||size<1||size>100||page>1000000||(type&&!categories.some(c=>c[0]===type)))return reply(res,400,{error:'Invalid filter'});

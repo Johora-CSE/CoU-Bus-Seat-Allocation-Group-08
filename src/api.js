@@ -39,5 +39,7 @@ export const api={
  async count(){return demo?{count:read().items.filter(n=>!n.isRead).length}:request('/unread-count');},
  async preferences(){return demo?{categories:read().preferences,reminderMinutesBefore:read().reminderMinutesBefore}:request('/preferences');},
  async updatePreferences(p){if(!demo)return request('/preferences','PUT',{categories:p.map(({category,enabled})=>({category,enabled}))});validatePreferences(p);const s=read();s.preferences=defaults().map(d=>({...d,enabled:p.find(x=>x.category===d.category)?.enabled??d.enabled}));save(s);},
+ async email(){return request('/email');},
+ async updateEmail(email){return request('/email','PUT',{email});},
  async reminder(minutes){if(!demo)return request('/preferences/reminder-time','PUT',{reminderMinutesBefore:minutes});const s=read();s.reminderMinutesBefore=minutes;save(s);}
 };

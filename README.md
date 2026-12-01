@@ -20,7 +20,7 @@ React, Node.js 24, XAMPP MySQL/MariaDB, JWT, optional Firebase Cloud Messaging. 
 | FR-G8-05 | Cancellation with reassignment indicator | Cancel booking (with or without sample reassignment) |
 | FR-G8-06 | JWT-scoped paged history, detail and unread status | Notifications > filters/detail, badge |
 | FR-G8-07 | All enabled defaults, server-side locked categories, disabled optional types suppressed | Settings > disable General Updates, save, then send general update (SKIPPED) |
-| FR-G8-08 | Web in-app delivery and optional actual Firebase Android push, logs and retries | Simulate failure/retry locally; configure Firebase for live device test |
+| FR-G8-08 | Web in-app delivery, user-configured email via SMTP, optional Firebase Android push, logs and retries | Set an email in Settings; configure SMTP for email and Firebase for live push |
 
 ## Code structure
 src/main.jsx: history, detail, badge, preferences
@@ -29,8 +29,9 @@ src/api.js: notification types, HTTP adapter
 src/style.css: responsive design
 server/server.mjs: main server, JWT authentication, history/preferences APIs, send()
 server/database.mjs: XAMPP MySQL connection and query helpers
-server/schema.sql: notification, notification_preference, notification_log, device_token, booking, offer, event_key
+server/schema.sql: notification, notification_preference, notification_log, device_token, booking, offer, event_key, notification_contact
 server/workflows.mjs: event templates, reminder/expiry jobs, sample delivery retry
+server/email.mjs: SMTP email queue with delivery logs and retry
 server/push.mjs: actual FCM provider integration, pending/failed push retry and invalid-token cleanup
 
 ## Firebase Android push (optional but required for full FR-G8-01/08 acceptance)
@@ -45,6 +46,8 @@ GET /api/notifications/unread-count
 GET /api/notifications/preferences
 PUT /api/notifications/preferences {"categories":[{"category":"GENERAL_UPDATE","enabled":false}]}
 PUT /api/notifications/preferences/reminder-time {"reminderMinutesBefore":30}
+GET /api/notifications/email
+PUT /api/notifications/email {"email":"rider@example.com"} (use an empty email to disable email delivery)
 POST /api/devices/register {"token":"<token>","platform":"ANDROID"}
 Local demo: GET /api/demo/state, POST /api/demo/action {"action":"book"}, POST /api/demo/offer {"offerId":1,"decision":"ACCEPTED"}.
 Trusted internal Node calls use async send({userId,type,title,message,referenceId}) and isAllowed(userId,type). Integrate with committed booking, trip and waitlist events from other groups; no unrestricted public send endpoint. Actual other-group event hookup, user foreign keys, real trip IDs and seat allocation are not part of the demo. Demo trip matching uses route and departure; reassignment is simulated. Use proper event IDs, transaction boundaries/outbox and real auth/role checks in shared production deployment. The backend runs loopback only, local demo login has no password and must be disabled before deploying. Set DEMO_MODE=false and VITE_LOCAL_LOGIN=false; adapt JWT validation to team identity provider, including issuer/audience and keys. Never expose local demo or service credentials publicly.
@@ -76,8 +79,10 @@ For local integration, set a random INTERNAL_EVENT_KEY of at least 32 characters
 ```
 Use BOOKING_CANCELLED (route, seat, reassigned boolean), TRIP_REMINDER (route, seat, boarding, departure), TRIP_CANCELLED (route, departure), TRIP_RESCHEDULED (route, oldDeparture, departure), WAITLIST_SEAT_OFFER (route, seat, deadline), WAITLIST_OFFER_EXPIRED (route, seat), GENERAL_UPDATE (message). The trusted upstream trip/waitlist service must publish real reminders and expiry events; local scheduler operates on local demo tables, not external group databases.
 
-### Optional real SMTP fallback
-Set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD and SMTP_FROM in .env using your development mail provider. A trusted integration caller can supply an optional verified email field in an event; the server stores it in notification_contact. When no push log is queued, email is queued for that recipient. The scheduler sends using Nodemailer with TLS and retries failed messages up to three attempts. No real emails are sent until configuration and a verified contact exist. Simulated failure is separately labeled and never sent to SMTP. Use a development inbox for testing.
+### Member 5: web and email notification integration
+The web inbox receives every allowed notification. A signed-in user can add or remove their email address in Settings; the address is stored against that user's ID in `notification_contact`. If SMTP is configured, each new notification is queued for email independently of web and push delivery, then sent by Nodemailer over TLS. Delivery attempts and failures appear in the Delivery log; failed mail is retried up to three times. If SMTP is not configured, web notifications continue normally and the Settings screen indicates that email cannot be sent.
+
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env` using a development mail provider. `SMTP_FROM` or `SMTP_USER` must identify the sender. A trusted integration caller may also supply a verified `email` field with an event; it updates the same user contact. Simulated failure/retry actions are test-only and are not sent to SMTP. Use a development inbox for testing.
 
 ### Verification
 Run npm install, npm test, and npm run build locally. Start MySQL in XAMPP before `npm run server`, then use phpMyAdmin to inspect notification, notification_preference, notification_log, booking, offer, device_token, and notification_contact.
