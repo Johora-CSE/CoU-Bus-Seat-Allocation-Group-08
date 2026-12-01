@@ -9,7 +9,11 @@ const email=await createEmail(db);
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {categories,defaults,validatePreferences,validateReminderTime} from '../src/api.js';
 
+<<<<<<< HEAD
 const initialize=async id=>{for(const [category] of categories)(await db.prepare('INSERT INTO notification_preference(user_id,category) VALUES (?,?) ON DUPLICATE KEY UPDATE category=VALUES(category)').run(id,category))};
+=======
+const initialize=async id=>{for(const [category] of categories)(await db.prepare('INSERT IGNORE INTO notification_preference(user_id,category) VALUES (?,?)').run(id,category))};
+>>>>>>> d81f5947a74269fbc18b83a2659f75bf36b212a3
 const locked=type=>categories.find(c=>c[0]===type)?.[2]===true;
 export async function isAllowed(userId,type){
  if(!categories.some(([category])=>category===type))throw Error('Unknown type');
